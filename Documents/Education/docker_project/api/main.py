@@ -6,6 +6,14 @@ import psycopg2
 import os
 from datetime import datetime
 
+DB_CONFIG = {
+    "host": os.getenv("DB_HOST", "db"),
+    "port": os.getenv("DB_PORT", "5432"),
+    "dbname": os.getenv("DB_NAME", "appdb"),
+    "user": os.getenv("DB_USER", "postgres"),
+    "password": os.getenv("DB_PASSWORD", "postgres"),
+}
+
 app = FastAPI(title="MPT Docker API", version="1.0.0")
 
 app.add_middleware(
@@ -16,13 +24,7 @@ app.add_middleware(
 )
 
 def get_db():
-    return psycopg2.connect(
-        host=os.getenv("DB_HOST", "db"),
-        port=os.getenv("DB_PORT", "5432"),
-        dbname=os.getenv("DB_NAME", "appdb"),
-        user=os.getenv("DB_USER", "postgres"),
-        password=os.getenv("DB_PASSWORD", "postgres"),
-    )
+    return psycopg2.connect(**DB_CONFIG)
 
 def init_db():
     try:
