@@ -1,0 +1,88 @@
+version: '3.9'
+
+# ============================================================
+# MPT Docker Compose Project
+# Сервисы:
+#   db      — PostgreSQL (база данных)
+#   api     — FastAPI Python (REST API)
+#   adminer — веб-интерфейс для управления БД
+#   nginx   — раздаёт сайт и проксирует /api → api:8000
+# ============================================================
+
+services:
+
+  # ── База данных PostgreSQL ──────────────────────────────
+  db:
+    image: postgres:16-alpine          # официальный образ PostgreSQL
+    container_name: mpt_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: appdb               # имя базы данных
+      POSTGRES_USER: postgres          # пользователь
+      POSTGRES_PASSWORD: postgres      # пароль
+    volumes:
+      - db_data:/var/lib/postgresql/data   # данные сохраняются между перезапусками
+    networks:
+      - app_net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # ── Python FastAPI ──────────────────────────────────────
+  api:
+    build:
+      context: ./api                   # папка с Dockerfile и кодом
+      dockerfile: Dockerfile
+    container_name: mpt_api
+    restart: unless-stopped
+    environment:
+      DB_HOST: db                      # имя сервиса = hostname внутри сети
+      DB_PORT: 5432
+      DB_NAME: appdb
+      DB_USER: postgres
+      DB_PASSWORD: postgres
+    ports:
+      - "8000:8000"                    # API доступен напрямую на localhost:8000
+    depends_on:
+      db:
+        condition: service_healthy     # ждём пока БД не будет готова
+    networks:
+      - app_net
+
+  # ── Adminer — веб-интерфейс к БД ───────────────────────
+  adminer:
+    image: adminer:latest
+    container_name: mpt_adminer
+    restart: unless-stopped
+    ports:
+      - "8080:8080"                    # http://localhost:8080
+    depends_on:
+      - db
+    networks:
+      - app_net
+
+  # ── Nginx — раздаёт сайт ───────────────────────────────
+  nginx:
+    image: nginx:alpine
+    container_name: mpt_nginx
+    restart: unless-stopped
+    ports:
+      - "80:80"                        # http://localhost
+    volumes:
+      - ./site:/usr/share/nginx/html:ro        # статический сайт
+      - ./nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - api
+    networks:
+      - app_net
+
+# ── Именованные тома ────────────────────────────────────
+volumes:
+  db_data:
+
+# ── Сеть между контейнерами ─────────────────────────────
+networks:
+  app_net:
+    driver: bridge
